@@ -18,7 +18,7 @@ export const LIBS = {
 
 export function buildItem(lib, idx, Midi) {
   const it = LIBS[lib].items[idx], parts = it.title.split(' · ');
-  const short = parts.slice(0, 2).join(' · '), sub = parts.slice(2).join(' · ');
+  const short = parts.slice(0, 2).join(' · '), sub = parts.slice(2).join(' · ').replace(/( · )?\d+ BPM$/, '');
   const isLesson = ['scales', 'intervals', 'chords'].includes(lib);
   let out, plan = null;
   if (isLesson) { plan = lessonPlan(it); out = buildSong(plan.spec, Midi, { title: short, lesson: plan.lesson, lessonProgram: lib === 'chords' ? 25 : 27 }); }

@@ -51,13 +51,13 @@ export function build(song, panels) {
   // ── title, key line
   let w;
   if ((w = wr('title', .05))) {
-    let ttl = song.title; while (ttl.length > 8 && 780 / textWidth(ttl, 1) < 24) ttl = ttl.slice(0, -4).trimEnd() + '...';
-    if (ttl !== song.title) ttl = ttl.replace(/(\.\.\.)+$/, '...');
-    const cap = Math.min(40, 780 / Math.max(1, textWidth(ttl, 1)));
-    text(w, ttl, 100, 92, cap, 'w', .03);
+    const fit = (txt, max, min, width) => { let t = txt; while (t.length > 8 && width / textWidth(t, 1) < min) t = t.slice(0, -4).trimEnd() + '...'; t = t.replace(/(\.\.\.)+$/, '...'); return [t, Math.min(max, width / Math.max(1, textWidth(t, 1)))]; };
+    const [ttl, cap] = fit(song.title, 38, 26, 790);
+    text(w, ttl, 100, 80, cap, 'w', .03);
+    const kl = `Key of ${spell(key.root, ![2, 4, 9, 11].includes(key.root))}${key.minor ? 'm' : ''}   ${song.tempo} BPM   ${song.meter}`;
     const k2 = wr('title', .25);
-    const kl = `Key of ${spell(key.root, ![2, 4, 9, 11].includes(key.root))}${key.minor ? 'm' : ''}   ${song.tempo} BPM   ${song.meter}` + (song.subtitle ? '   ' + song.subtitle : '');
-    text(k2, kl, 102, 136, Math.min(24, 780 / Math.max(1, textWidth(kl, 1))), 'w', .02);
+    if (song.subtitle) { const [st, sc] = fit(song.subtitle, 24, 19, 790); text(k2, st, 102, 117, sc, 'y', .018); text(wr('title', .35), kl, 102, 152, 22, 'w', .02); }
+    else text(k2, kl, 102, 124, 24, 'w', .022);
   }
   if ((w = wr('hline', .1))) line(w, [90, 216], [1760, 216], 3.6, 'w', .16, null, 2.5);
   if ((w = wr('vline', .1))) line(w, [905, 236], [905, 958], 3.4, 'w', .14, null, 2);
@@ -76,18 +76,18 @@ export function build(song, panels) {
     line(w, [FB.x0, FB.y0 - 4], [FB.x0, FB.y0 + 5 * FB.sy + 4], 4.5, 'w', .04, null, .6);
     for (let r = 0; r < 6; r++) line(w, [FB.x0, FB.y0 + r * FB.sy], [FB.x0 + 6 * FB.fx, FB.y0 + r * FB.sy], 3.4, 'w', .03, null, 1);
     for (let f = 1; f < 7; f++) line(w, [FB.x0 + f * FB.fx, FB.y0 - 2], [FB.x0 + f * FB.fx, FB.y0 + 5 * FB.sy + 2], 3.4, 'w', .02, null, .6);
-    ['e', 'B', 'G', 'D', 'A', 'E'].forEach((nm, r) => text(w, nm, 994, FB.y0 + r * FB.sy + 6, 15, 'w', .016, null, 'l', 3));
-    for (let f = FS; f < FS + 6; f++) if ([1, 3, 5, 7, 9, 12, 15, 17].includes(f)) text(w, String(f), FB.x0 + FB.fx * (f - FS + .5), FB.y0 + 5 * FB.sy + 30, 20, 'w', .025, null, 'c');
+    ['e', 'B', 'G', 'D', 'A', 'E'].forEach((nm, r) => text(w, nm, 990, FB.y0 + r * FB.sy + 8, 19, 'w', .016, null, 'l', 3.6));
+    for (let f = FS; f < FS + 6; f++) text(w, String(f), FB.x0 + FB.fx * (f - FS + .5), FB.y0 + 5 * FB.sy + 32, [3, 5, 7, 9, 12, 15, 17].includes(f) ? 24 : 18, 'w', .02, null, 'c');
     const lw = wr('scale', .9);
-    square(lw, 966, 284, 8, 'w', .03); text(lw, 'root', 982, 292, 22, 'w', .02);
-    dot(lw, 1090, 284, 8, 'w', .03); text(lw, 'scale', 1106, 292, 22, 'w', .02);
-    ring(lw, 1236, 284, 12, 'o', .04); text(lw, 'in this chord', 1256, 292, 22, 'o', .02);
+    square(lw, 966, 284, 9, 'w', .03); text(lw, 'root', 984, 294, 25, 'w', .02);
+    dot(lw, 1100, 284, 9, 'w', .03); text(lw, 'scale', 1118, 294, 25, 'w', .02);
+    ring(lw, 1250, 284, 13, 'o', .04); text(lw, 'in this chord', 1272, 294, 25, 'o', .02);
   }
   const mel = song.melodyLine || [], melT = song.melodyTuning || OPEN6, bassTr = song.tracks[song.bassTrack];
   const MNF = mel.some(n => n.fret > 15) ? 19 : 15;
   const MB = { x0: 1086, y0: 528, fx: 600 / MNF, sy: 21, x1: 1686 }, BB = { x0: 1086, y0: 712, fx: 40, sy: 23, x1: 1686 };
-  if ((w = wr('melody', .45))) { text(w, song.lesson ? 'lesson line' : 'melody line', 950, 506, 24, 'y', .02); fretboard(w, MB, melT, MNF); }
-  if ((w = wr('bass', .5))) { text(w, 'bass line', 950, 694, 24, 'y', .02); if (song.lesson) text(w, '+ lesson line', 1104, 694, 20, 'o', .02); fretboard(w, BB, bassTr ? bassTr.tuning || STD4 : STD4, 15); }
+  if ((w = wr('melody', .45))) { text(w, song.lesson ? 'lesson line' : 'melody line', 950, 506, 26, 'y', .02); fretboard(w, MB, melT, MNF); }
+  if ((w = wr('bass', .5))) { text(w, 'bass line', 950, 694, 26, 'y', .02); if (song.lesson) text(w, '+ lesson line', 1104, 694, 20, 'o', .02); fretboard(w, BB, bassTr ? bassTr.tuning || STD4 : STD4, 15); }
   if ((w = wr('pianoscale', .35))) { text(w, 'piano', 950, 840, 22, 'w', .022); keyboard(w, KB_R, .8); }
 
   // ── chord events (equal neighbours merged)
@@ -153,7 +153,7 @@ export function build(song, panels) {
   secs.forEach(([lab, rs], si) => {
     const tstart = T(rs[0].t0), rub = si + 1 < secs.length ? T(secs[si + 1][1][0].t0) - .3 : null;
     let n;
-    if ((n = wr('title', si ? tstart - .3 : .5))) { const L = (lab || '').slice(0, 28); text(n, L, 102, 186, Math.min(28, 205 / Math.max(.5, textWidth(L, 1))), 'y', .02, rub); }
+    if ((n = wr('title', si ? tstart - .3 : .5))) { const L = (lab || '').slice(0, 28); text(n, L, 102, 194, Math.min(30, 215 / Math.max(.5, textWidth(L, 1))), 'y', .02, rub); }
     // grid shows up to 16 bars of the section (rows of four); longer sections page through
     const pages = []; for (let k = 0; k < rs.length; k += 12) pages.push(rs.slice(k, k + 12));
     pages.forEach((pg, pi) => {
@@ -166,15 +166,15 @@ export function build(song, panels) {
         if (TF.grid) for (let row = 0; row < Math.ceil(pg.length / 4); row++) {
           const gw = wr('grid', g0 + row * .03), yb = GY + row * GH + 34;
           for (let col = 0; col < 5; col++) if (row * 4 + col <= pg.length && (col < 4 || row * 4 + 4 <= pg.length)) line(gw, [GX + col * GW, yb - 32], [GX + col * GW, yb + 8], 3.2, 'w', (si || pi) ? .012 : .03, grub, .5);
-          for (let col = 0; col < 4; col++) { const b = row * 4 + col; if (b < pg.length) { const tx = pg[b].chords.map(c => c.ch).join(' '); text(gw, tx, GX + col * GW + 22, yb, Math.min(26, 178 / Math.max(.5, textWidth(tx, 1))), 'w', (si || pi) ? .01 : .025, grub); } }
+          for (let col = 0; col < 4; col++) { const b = row * 4 + col; if (b < pg.length) { const tx = pg[b].chords.map(c => c.ch).join(' '); text(gw, tx, GX + col * GW + 20, yb, Math.min(32, 182 / Math.max(.5, textWidth(tx, 1))), 'w', (si || pi) ? .01 : .025, grub); } }
         }
         shown = c;
       }
       pg.forEach((b, bi) => {
         const tb0 = T(b.t0), tb1 = T(b.t1), row = Math.floor(bi / 4), col = bi % 4, yb = GY + row * GH + 34;
         let u;
-        if ((u = wr('grid', tb0 - .05))) line(u, [GX + col * GW + 18, yb + 9], [GX + col * GW + GW - 22, yb + 8], 5, 'o', .06, tb1 - .08, .8);
-        if ((u = wr('title', tb0))) text(u, `bar ${b.i + 1}/${b.n}`, 330, 186, 26, 'w', .012, tb1 - .1);
+        if ((u = wr('grid', tb0 - .05))) { line(u, [GX + col * GW + 16, yb + 10], [GX + col * GW + GW - 18, yb + 9], 7.5, 'o', .06, tb1 - .08, .8); line(u, [GX + col * GW + 8, yb - 30], [GX + col * GW + 8, yb + 6], 6, 'o', .03, tb1 - .08, .3); }
+        if ((u = wr('title', tb0))) text(u, `bar ${b.i + 1}/${b.n}`, 340, 194, 28, 'w', .012, tb1 - .1);
         if (TF.chord) b.beats.slice(0, 8).forEach((tb, j) => { const tp = wr('chord', T(tb)); dot(tp, 130 + j * 40, 470, 8, 'w', .03, tb1 - .06); });
       });
     });
@@ -215,8 +215,8 @@ function fretboard(wr, B, tuning, nfr) {
   line(wr, [B.x0, B.y0 - 4], [B.x0, B.y0 + (ns - 1) * sy + 4], 7, 'w', .04, null, .6);
   for (let r = 0; r < ns; r++) line(wr, [B.x0 - 40, B.y0 + r * sy], [B.x0 + nfr * B.fx, B.y0 + r * sy], 3.2, 'w', .03, null, 1);
   for (let f = 1; f <= nfr; f++) line(wr, [B.x0 + f * B.fx, B.y0 - 2], [B.x0 + f * B.fx, B.y0 + (ns - 1) * sy + 2], 3, 'w', .012, null, .5);
-  tuning.slice().reverse().forEach((m, r) => text(wr, ns === 6 && r === 0 && m % 12 === 4 ? 'e' : NAMES[m % 12], 994, B.y0 + r * sy + 6, Math.min(15, sy * .8), 'w', .014, null, 'l', 3));
-  for (const f of [3, 5, 7, 9, 12, 15, 17, 19, 21, 24]) if (f <= nfr) text(wr, String(f), B.x0 + B.fx * (f - .5), B.y0 + (ns - 1) * sy + 26, 18, 'w', .016, null, 'c');
+  tuning.slice().reverse().forEach((m, r) => text(wr, ns === 6 && r === 0 && m % 12 === 4 ? 'e' : NAMES[m % 12], 988, B.y0 + r * sy + 7, Math.min(19, sy * .85), 'w', .014, null, 'l', 3.4));
+  for (const f of [3, 5, 7, 9, 12, 15, 17, 19, 21, 24]) if (f <= nfr) text(wr, String(f), B.x0 + B.fx * (f - .5), B.y0 + (ns - 1) * sy + 27, 21, 'w', .016, null, 'c');
 }
 
 // one instrument panel in the band layout: label + fretboard / keyboard / drum pads, with its notes animated

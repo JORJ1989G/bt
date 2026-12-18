@@ -23,21 +23,21 @@ async function loadBank_(base, onProgress) {
 }
 
 // GM program → instrument
-export const INSTRUMENTS = ['auto', 'soundfont', 'piano', 'epiano', 'organ', 'eguitar', 'odguitar', 'aguitar', 'banjo', 'ebass', 'upright', 'trumpet', 'trombone', 'tuba', 'strings', 'harmonica', 'synth', 'pad', 'drums', 'mute'];
+export const INSTRUMENTS = ['auto', 'soundfont', 'piano', 'epiano', 'organ', 'eguitar', 'odguitar', 'aguitar', 'nguitar', 'banjo', 'ebass', 'upright', 'trumpet', 'trombone', 'tuba', 'sax', 'strings', 'cello', 'harmonica', 'synth', 'pad', 'drums', 'mute'];
 export function instrumentFor(t) {
   if (t.kind === 'drums') return 'drums';
   const p = t.program;
   if (p <= 3) return 'piano'; if (p <= 7) return 'epiano'; if (p <= 15) return 'piano';
   if (p <= 21) return 'organ'; if (p === 22) return 'harmonica'; if (p === 23) return 'harmonica';
-  if (p === 24 || p === 25) return 'aguitar'; if (p <= 28) return 'eguitar'; if (p <= 31) return 'odguitar';
-  if (p === 32) return 'upright'; if (p <= 39) return 'ebass'; if (p <= 47) return 'strings'; if (p <= 55) return 'strings';
+  if (p === 24) return 'nguitar'; if (p === 25) return 'aguitar'; if (p <= 28) return 'eguitar'; if (p <= 31) return 'odguitar';
+  if (p === 32) return 'upright'; if (p <= 39) return 'ebass'; if (p === 42 || p === 43) return 'cello'; if (p <= 47) return 'strings'; if (p <= 55) return 'strings';
   if (p === 56 || p === 59) return 'trumpet'; if (p === 57) return 'trombone'; if (p === 58) return 'tuba'; if (p <= 63) return 'trombone';
-  if (p <= 79) return 'harmonica'; if (p <= 87) return 'synth'; if (p <= 103) return 'pad';
+  if (p >= 64 && p <= 67) return 'sax'; if (p <= 79) return 'harmonica'; if (p <= 87) return 'synth'; if (p <= 103) return 'pad';
   if (p === 105 || p === 106) return 'banjo'; if (p <= 111) return 'aguitar'; return 'piano';
 }
-const SAMPLED = { eguitar: 'eguitar', odguitar: 'eguitar', aguitar: 'aguitar', banjo: 'banjo', ebass: 'ebass', upright: 'upright', trumpet: 'trumpet', trombone: 'trombone', tuba: 'tuba', strings: 'strings', harmonica: 'harmonica', piano: 'piano' };
-const LEVEL = { soundfont: .9, piano: .8, epiano: .7, organ: .45, eguitar: .75, odguitar: .55, aguitar: .8, banjo: .6, ebass: 1.1, upright: 1.15, trumpet: .55, trombone: .6, tuba: .8, strings: .5, harmonica: .5, synth: .35, pad: .3, drums: 1 };
-const PAN = { piano: .2, epiano: .15, organ: 0, eguitar: -.35, odguitar: -.4, aguitar: -.3, banjo: .35, trumpet: .3, trombone: -.25, strings: .3, harmonica: .2, synth: .25, pad: -.2 };
+const SAMPLED = { eguitar: 'eguitar', odguitar: 'eguitar', aguitar: 'aguitar', nguitar: 'nguitar', sax: 'sax', cello: 'cello', banjo: 'banjo', ebass: 'ebass', upright: 'upright', trumpet: 'trumpet', trombone: 'trombone', tuba: 'tuba', strings: 'strings', harmonica: 'harmonica', piano: 'piano' };
+const LEVEL = { soundfont: .9, nguitar: .8, sax: .55, cello: .55, piano: .8, epiano: .7, organ: .45, eguitar: .75, odguitar: .55, aguitar: .8, banjo: .6, ebass: 1.1, upright: 1.15, trumpet: .55, trombone: .6, tuba: .8, strings: .5, harmonica: .5, synth: .35, pad: .3, drums: 1 };
+const PAN = { nguitar: -.3, sax: .3, cello: -.25, piano: .2, epiano: .15, organ: 0, eguitar: -.35, odguitar: -.4, aguitar: -.3, banjo: .35, trumpet: .3, trombone: -.25, strings: .3, harmonica: .2, synth: .25, pad: -.2 };
 const DRUM = { 35: 'kick', 36: 'kick', 37: 'stick', 38: 'snare', 39: 'stick', 40: 'snare', 41: 'tom4', 43: 'tom3', 45: 'tom3', 47: 'tom2', 48: 'tom2', 50: 'tom1',
   42: 'hhc', 44: 'hhc', 46: 'hho', 49: 'crash', 52: 'crash2', 55: 'crash2', 57: 'crash2', 51: 'ride', 59: 'ride', 53: 'bell' };
 const DGAIN = { hhc: .45, hho: .45, ride: .5, bell: .5, crash: .5, crash2: .45, kick: 1, snare: .85, stick: .5 };
@@ -111,7 +111,9 @@ export async function renderChunk(song, mix, t0, t1, sr = 48000) {
   const master = ctx.createGain(); master.gain.value = .5 * 10 ** ((mix.gainDb || 0) / 20);
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = opts.compress === false ? 0 : -14; comp.ratio.value = opts.compress === false ? 1 : 3; comp.attack.value = .01; comp.release.value = .2;
   const rev = ctx.createConvolver(); rev.buffer = irBuffer(ctx, .6 + (opts.room ?? .4) * 2.2); const revG = ctx.createGain(); revG.gain.value = opts.reverb ?? .22;
-  master.connect(comp); master.connect(rev); rev.connect(revG); revG.connect(comp); comp.connect(ctx.destination);
+  const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .12;
+  const out = ctx.createGain(); out.gain.value = .89;               // keep peaks under -1 dBFS
+  master.connect(comp); master.connect(rev); rev.connect(revG); revG.connect(comp); comp.connect(lim); lim.connect(out); out.connect(ctx.destination);
   song.tracks.forEach((tr, ti) => {
     const kind = inst[ti]; if (!gains[ti] || kind === 'mute') return;
     const notes = (mix.notes ? mix.notes[ti] : tr.notes).filter(n => n.time < t1 && n.end + 2 > s0); if (!notes.length) return;
@@ -137,7 +139,9 @@ export async function renderChunk(song, mix, t0, t1, sr = 48000) {
   });
   const buf = await ctx.startRendering();
   const off = Math.round((t0 - s0) * sr), n = Math.round((t1 - t0) * sr);
-  return [buf.getChannelData(0).slice(off, off + n), buf.getChannelData(1).slice(off, off + n)];
+  const L = buf.getChannelData(0).slice(off, off + n), R = buf.getChannelData(1).slice(off, off + n);
+  for (const x of [L, R]) for (let i = 0; i < x.length; i++) { const v = x[i], a = Math.abs(v); if (a > .85) x[i] = Math.sign(v) * (.85 + .13 * Math.tanh((a - .85) / .13)); }   // soft clip: never past 0.98
+  return [L, R];
 }
 
 function fallback(tr) { return instrumentFor(tr); }
@@ -153,9 +157,9 @@ function playNote(ctx, dest, kind, n, s0, t1) {
   }
   const f = 440 * 2 ** ((n.midi - 69) / 12), g = ctx.createGain(); g.connect(dest);
   const rel = { piano: .25, epiano: .35, organ: .06, strings: .3, pad: .5, trumpet: .12, trombone: .14, tuba: .14, harmonica: .1, upright: .15, ebass: .1 }[kind] ?? .12;
-  const amp = (.25 + .75 * v ** 1.3);
+  const amp = (.25 + .75 * v ** 1.3) * (v < .5 && BANK[(SAMPLED[kind] || '') + '_soft'] ? 1.6 : 1);
   if (SAMPLED[kind]) {
-    const B = BANK[SAMPLED[kind]]; let best = B.list[0];
+    const soft = v < .5 && BANK[SAMPLED[kind] + '_soft'], B = soft ? BANK[SAMPLED[kind] + '_soft'] : BANK[SAMPLED[kind]]; let best = B.list[0];
     for (const s of B.list) if (Math.abs(s.key - n.midi) < Math.abs(best.key - n.midi)) best = s;
     const src = ctx.createBufferSource(); src.buffer = B.buf; src.playbackRate.value = 2 ** ((n.midi - best.key) / 12);
     const avail = (best.len - .02) / src.playbackRate.value; dur = Math.min(dur, avail);

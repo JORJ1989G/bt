@@ -7,6 +7,8 @@
 
 - Piano: "Salamander Grand Piano V3" by Alexander Holm, licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
 - Drums: "MuldjordKit" by Lars Muldjord (drumgizmo.org), FreePats version, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+- Electric bass, acoustic guitar, nylon guitar, saxophone and cello: tonejs-instruments by Nicholaus P. Brosowsky
+  (github.com/nbrosowsky/tonejs-instruments), samples licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
 - Samples (CC0): FreePats project (electric and acoustic guitar models, electric bass, accordion), Versilian Studios VSCO 2 CE
   (trumpet, trombone, tuba, violins), Karoryfer Samples (jazz double bass). Acoustic guitar and banjo are rendered from the
   Lemo-Opuscar plucked-string model.

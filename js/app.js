@@ -244,12 +244,12 @@ $('sfIn').onchange = async e => {
 async function getMix() {
   if (S.mix && S.mix.song === S.song) return S.mix;
   const o = soundOpts(), m = makeMix(S.song, S.inst, o, S.sf); m.song = S.song;
-  if (o.lufs !== 'off') { status('Measuring loudness…'); const L = await measureLoudness(S.song, m); m.gainDb = Math.max(-20, Math.min(20, +o.lufs - L)); }
+  if (o.lufs !== 'off') { status('Measuring loudness…'); const L = await measureLoudness(S.song, m); m.gainDb = Math.max(-20, Math.min(12, +o.lufs - L)); }
   S.mix = m; return m;
 }
 
 // ── preview playback (audio rendered ahead in chunks)
-let actx = null, gen = 0;
+let actx = null, gen = 0; const ACTIVE = new Set();     // every sound source playing, so a new track always silences the old one
 const PRE = chalkboard.PRE, total = () => S.song ? PRE + S.song.end + 2.5 : 0;
 function updateTime() { $('time').textContent = `${fmt(S.pos - PRE)} / ${fmt(total() - PRE)}`; $('seek').value = total() ? Math.round(S.pos / total() * 1000) : 0; }
 $('seek').oninput = () => { const was = !!S.playing; stop(); S.pos = $('seek').value / 1000 * total(); S.renderer.full(S.pos); updateTime(); if (was) play(); };
@@ -267,7 +267,7 @@ async function play() {
     const b = actx.createBuffer(2, L.length, 48000); b.copyToChannel(L, 0); b.copyToChannel(R, 1);
     return { a0: Math.max(a0, PRE), buf: b };
   };
-  const sched = c => { if (!c || !c.buf || gen !== my) return; const src = actx.createBufferSource(); src.buffer = c.buf; src.connect(actx.destination); const at = P.t0 + (c.a0 - P.start); const off = Math.max(0, actx.currentTime - at); src.start(Math.max(actx.currentTime, at), off); sources.push(src); };
+  const sched = c => { if (!c || !c.buf || gen !== my) return; const src = actx.createBufferSource(); src.buffer = c.buf; src.connect(actx.destination); const at = P.t0 + (c.a0 - P.start); const off = Math.max(0, actx.currentTime - at); src.start(Math.max(actx.currentTime, at), off); sources.push(src); ACTIVE.add(src); src.onended = () => ACTIVE.delete(src); };
   const first = await chunk(); if (gen !== my) return;
   P.t0 = actx.currentTime + .08; sched(first); status('');
   let pending = null;
@@ -280,9 +280,9 @@ async function play() {
   };
   requestAnimationFrame(tick);
 }
-function stop() { gen++; if (S.playing) { for (const s of S.playing.sources) try { s.stop(); } catch (e) { } S.playing = null; } $('play').textContent = 'Play'; }
+function stop() { gen++; for (const s of ACTIVE) try { s.stop(); } catch (e) { } ACTIVE.clear(); if (S.playing) { for (const s of S.playing.sources) try { s.stop(); } catch (e) { } S.playing = null; } $('play').textContent = 'Play'; }
 
-globalThis.__renderer = S.renderer; globalThis.__pick = () => pickConfig(S.song, S.renderer.M); globalThis.__seek = t => { stop(); S.pos = t; S.renderer.full(t); updateTime(); };   // used by automated checks
+globalThis.__renderer = S.renderer; globalThis.__song = () => S.song; globalThis.__pick = () => pickConfig(S.song, S.renderer.M); globalThis.__seek = t => { stop(); S.pos = t; S.renderer.full(t); updateTime(); };   // used by automated checks
 
 // ── export
 let abort = null;

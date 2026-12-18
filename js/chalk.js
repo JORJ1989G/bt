@@ -58,7 +58,7 @@ export class Writer {
 
 export function textWidth(txt, cap) { let x = 0; for (const c of txt.replace(/[–—·•]/g, '-')) x += (GLYPHS[c] || GLYPHS['?'])[0]; return x * cap / 21; }
 export function text(wr, txt, x, y, cap, col = 'w', per, te, align = 'l', w) {
-  w = w || Math.max(3.6, cap < 60 ? cap * .13 : cap * .085); per = per || (cap >= 100 ? .08 : .035);
+  w = w || Math.max(4.2, cap < 60 ? cap * .14 : cap * .085); per = per || (cap >= 100 ? .08 : .035);
   const k = cap / 21; let cx = x - (align === 'c' ? textWidth(txt, cap) / 2 : align === 'r' ? textWidth(txt, cap) : 0);
   for (const c of txt.replace(/[–—·•]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"')) {
     const g = GLYPHS[c] || GLYPHS['?'];
