@@ -5,6 +5,7 @@ import * as chalkboard from './styles/chalkboard.js';
 import THEMES from './styles/themes.js';
 import { loadBank, INSTRUMENTS, instrumentFor, renderChunk, makeMix, measureLoudness } from './audio.js';
 import { SoundFont } from './sf2.js';
+import { LIBS, buildItem } from './library.js';
 import { exportMp4, zipBlobs, canExport } from './exporter.js';
 import { parseChord } from './analysis.js';
 {
@@ -42,6 +43,23 @@ fetch('examples/index.json').then(r => r.json()).then(list => {
   for (const [k, fs] of Object.entries(groups)) { const og = document.createElement('optgroup'); og.label = k; for (const f of fs) { const o = document.createElement('option'); o.value = f; o.textContent = f.replace(/\.(mid|gp3)$/, m => m === '.mid' ? '  (MIDI)' : '  (Guitar Pro)'); og.append(o); } ex.append(og); }
   ex.onchange = async () => { const f = ex.value; if (!f) return; const b = await (await fetch('examples/' + encodeURIComponent(f))).blob(); addFiles([new File([b], f)]); select(S.queue.length - 1); ex.value = ''; };
 }).catch(() => $('example').hidden = true);
+
+// ── library: demo songs, progressions and lessons (generated on demand)
+const libSel = $('libSel');
+for (const [k, L] of Object.entries(LIBS)) { const o = document.createElement('option'); o.value = k; o.textContent = `${L.name} (${L.items.length})`; libSel.append(o); }
+let libShown = [];
+function libGroups() { const L = LIBS[libSel.value], gs = [...new Set(L.items.map(L.group))]; const g = $('libGroup'); g.textContent = ''; const all = document.createElement('option'); all.value = ''; all.textContent = 'All'; g.append(all); for (const x of gs) { const o = document.createElement('option'); o.value = x; o.textContent = x; g.append(o); } }
+function libDraw() {
+  const L = LIBS[libSel.value], q = $('libSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean), grp = $('libGroup').value;
+  libShown = L.items.map((it, i) => [it, i]).filter(([it]) => (!grp || L.group(it) === grp) && q.every(w => it.title.toLowerCase().includes(w)));
+  const ul = $('libList'); ul.textContent = '';
+  for (const [it, i] of libShown.slice(0, 200)) { const li = document.createElement('li'); li.textContent = it.title; li.onclick = () => { addLib([[libSel.value, i]]); select(S.queue.length - 1); }; ul.append(li); }
+  $('libCount').textContent = `${libShown.length} of ${L.items.length}` + (libShown.length > 200 ? ' (first 200 listed)' : '');
+}
+function addLib(list) { for (const [lib, i] of list) S.queue.push({ gen: { lib, i }, name: LIBS[lib].items[i].title.replace(/ · /g, ' - '), state: 'ready', blob: null, audSrc: 'midi', audOff: 0 }); drawQueue(); refreshButtons(); }
+libSel.onchange = () => { libGroups(); libDraw(); }; $('libGroup').onchange = libDraw; $('libSearch').oninput = libDraw;
+$('libAll').onclick = () => { addLib(libShown.map(([, i]) => [libSel.value, i])); status(`${libShown.length} added to the queue.`); };
+libGroups(); libDraw();
 
 // ── import
 $('openFiles').onclick = () => $('fileIn').click();
@@ -98,7 +116,7 @@ function refreshButtons() {
 async function select(i) {
   stop(); S.cur = i; drawQueue(); const q = S.queue[i];
   try {
-    if (!q.song) { busy('Reading ' + q.file.name + '…'); q.song = await importFile(q.file, deps); q.state = q.blob ? q.state : 'ready'; }
+    if (!q.song) { busy('Building ' + (q.file ? q.file.name : q.name) + '…'); q.song = q.gen ? buildItem(q.gen.lib, q.gen.i, globalThis.Midi) : await importFile(q.file, deps); q.state = q.blob ? q.state : 'ready'; }
     S.song = q.song; S.mix = null; S.inst = q.inst || (q.inst = S.song.tracks.map(t => S.sf ? 'soundfont' : instrumentFor(t)));
     S.preset = q.preset || chalkboard.defaultPreset(S.song); $('preset').value = S.preset;
     S.pos = 0; layout(); fillSong(); busy(''); drawQueue();
@@ -126,6 +144,8 @@ function fillSong() {
     tr.append(a, b, c); tb.append(tr);
   });
   $('chart').value = chartText(s);
+  $('lessonBox').hidden = !s.lesson;
+  if (s.lesson) { $('lessonLevel').textContent = '· ' + s.lesson.level; const ol = $('lessonSteps'); ol.textContent = ''; for (const st of s.lesson.steps) { const li = document.createElement('li'); li.textContent = st; ol.append(li); } }
   const q = S.queue[S.cur]; $('audSrc').value = q.audSrc || 'midi'; $('audOff').value = q.audOff || 0;
   $('audName').textContent = q.audioFile ? 'Recording: ' + q.audioFile.name : 'No recording attached. Drop or attach an MP3 / WAV to play it in the video instead.';
 }
@@ -262,20 +282,37 @@ async function play() {
 }
 function stop() { gen++; if (S.playing) { for (const s of S.playing.sources) try { s.stop(); } catch (e) { } S.playing = null; } $('play').textContent = 'Play'; }
 
-globalThis.__renderer = S.renderer; globalThis.__seek = t => { stop(); S.pos = t; S.renderer.full(t); updateTime(); };   // used by automated checks
+globalThis.__renderer = S.renderer; globalThis.__pick = () => pickConfig(S.song, S.renderer.M); globalThis.__seek = t => { stop(); S.pos = t; S.renderer.full(t); updateTime(); };   // used by automated checks
 
 // ── export
 let abort = null;
 const bar = p => $('bar').firstElementChild.style.width = (p * 100).toFixed(1) + '%';
+// export settings: Auto measures this computer, then picks size and frame rate so a video takes about 5 minutes
+const CONFIGS = [[1, 30], [2 / 3, 30], [2 / 3, 24], [.5, 24], [.5, 20], [.5, 15], [.4, 12], [.4, 10], [.4, 8]];
+async function pickConfig(song, marks) {
+  const v = $('quality').value; if (v !== 'auto') { const [h, f] = v.split('-').map(Number); return [h / 1080, f]; }
+  const total = PRE + song.end + 2.5, budget = 270;                  // seconds, leaving headroom under 5 minutes
+  for (const [k, fps] of CONFIGS) {
+    const c = document.createElement('canvas'), R = new Renderer(c, marks, S.board, S.grain, k), t0 = PRE + song.end * .35;
+    R.full(t0); const st = performance.now(); for (let i = 1; i <= 20; i++) R.frame(t0 + i / fps, t0 + (i - 1) / fps);
+    const per = (performance.now() - st) / 20 + 6 * k * k;            // drawing + encoding
+    const est = total * fps * per / 1000 + song.end * .04;            // + audio rendering
+    if (est <= budget || k === .4 && fps === 8) return [k, fps, est];
+  }
+}
 async function exportCurrent() {
   const q = S.queue[S.cur]; stop(); abort = new AbortController(); S.exporting = q; q.state = 'exporting 0%'; drawQueue();
   const t0 = performance.now();
   try {
+    status('Measuring export speed…');
+    const [scale, fps, est] = await pickConfig(S.song, S.renderer.M);
+    const ec = document.createElement('canvas'), ER = new Renderer(ec, S.renderer.M, S.board, S.grain, scale);
+    status(`Exporting at ${Math.round(1080 * scale)}p, ${fps} fps${est ? ' (about ' + fmt(est) + ')' : ''}…`);
     const src = await audioSource();
-    const blob = await exportMp4({ song: S.song, audio: src, canvas: cv, pre: PRE, fps: 30, Mp4Muxer: globalThis.Mp4Muxer, signal: abort.signal,
-      draw: (t, tp) => S.renderer.frame(t, tp),
+    const blob = await exportMp4({ song: S.song, audio: src, canvas: ec, pre: PRE, fps, Mp4Muxer: globalThis.Mp4Muxer, signal: abort.signal,
+      draw: (t, tp) => { ER.frame(t, tp); if (Math.floor(t / 3) !== Math.floor((tp ?? -9) / 3)) S.renderer.full(t); },
       onProgress: p => { bar(p); const el = (performance.now() - t0) / 1000; q.state = `exporting ${Math.round(p * 100)}%`; status(`Exporting ${q.name}: ${Math.round(p * 100)}%${p > .02 ? ', about ' + fmt(el / p - el) + ' left' : ''}`); if (Math.random() < .2) drawQueue(); } });
-    q.blob = blob; globalThis.__lastBlob = blob; q.state = `done · ${(blob.size / 1048576).toFixed(1)} MB`; status(`${q.name}.mp4 is ready (${(blob.size / 1048576).toFixed(1)} MB).`);
+    q.blob = blob; q.exportInfo = `${Math.round(1080 * scale)}p ${fps}fps`; globalThis.__lastBlob = blob; q.state = `done · ${(blob.size / 1048576).toFixed(1)} MB`; status(`${q.name}.mp4 is ready (${(blob.size / 1048576).toFixed(1)} MB).`);
     return blob;
   } catch (e) { q.state = e.message === 'Export cancelled' ? 'cancelled' : 'export failed: ' + e.message; status(q.state); console.error(e); return null; }
   finally { S.exporting = null; S.renderer.full(S.pos); drawQueue(); }

@@ -24,8 +24,9 @@ function raiseLimits(AT) {           // long songs: lift alphaTab's safety limit
 const KEYS_PROG = p => p <= 7 || (p >= 16 && p <= 23 && p !== 22) || (p >= 80 && p <= 103) || (p >= 40 && p <= 55) || (p >= 56 && p <= 79);
 const nameOf = (file) => file.replace(/\.[^.]+$/, '').replace(/^[0-9a-f]{8}-/, '').replace(/_/g, ' ');
 
-export function midiToSong(midi, fileName) {
-  const a = analyse(midi, { title: midi.name || nameOf(fileName) });
+export function midiToSong(midi, fileName, opts = {}) {
+  const a = analyse(midi, { title: opts.title || midi.name || nameOf(fileName), barChords: opts.barChords, key: opts.key });
+  if (opts.barChords) a.fixedChords = true;
   const tracks = midi.tracks.filter(t => t.notes.length).map(t => {
     const role = roleOf(t), p = t.instrument.number;
     const notes = t.notes.map(n => ({ time: n.time, end: n.time + n.duration, midi: n.midi, vel: n.velocity }));
@@ -99,7 +100,7 @@ function respell(a) {
   for (const b of a.bars) for (const c of b.chords) { const m = /^([A-G][b#]?)(.*)$/.exec(c.ch); if (m) c.ch = name(map[m[1]]) + m[2]; }
 }
 function finish(a, tracks, midi, fileName) {
-  respell(a);
+  if (!a.fixedChords) respell(a);
   // which tracks play the melody line, the bass line and the keys: by note density and range, as in analysis
   const pitched = tracks.filter(t => t.kind !== 'drums');
   const mean = t => t.notes.reduce((s, n) => s + n.midi, 0) / t.notes.length;

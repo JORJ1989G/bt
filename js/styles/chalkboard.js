@@ -4,7 +4,7 @@
 import { Writer, text, textWidth, line, rect, dot, square, ring, cross, hatch, makeBoard, makeGrain, setTheme, W, H } from '../chalk.js';
 export { setTheme };
 import { parseChord } from '../analysis.js';
-import { guitarShape, pianoVoicing, scaleFor, spell, sharpChord, tones, STD6, STD4 } from '../theory.js';
+import { guitarShape, pianoVoicing, scaleFor, spell, sharpChord, tones, fretPositions, STD6, STD4 } from '../theory.js';
 
 export const PRE = 2.0;          // board writes itself for 2 s before the music starts
 const OPEN6 = STD6;
@@ -28,6 +28,7 @@ export function panelsFor(song, preset) {
   return P;
 }
 export function defaultPreset(song) {
+  if (song.forcePreset) return song.forcePreset;
   const pitched = song.tracks.filter(t => t.kind !== 'drums');
   const shown = new Set([song.melodyTrack, song.bassTrack, song.keysTrack].filter(i => i >= 0));
   const extra = song.tracks.filter((t, i) => t.kind !== 'drums' && !shown.has(i)).length;
@@ -44,7 +45,8 @@ export function build(song, panels) {
   const wr = (id, t) => TF[id] ? new Writer(M, t, TF[id]) : null;
   const bars = song.bars, key = song.key;
   const F0 = ((key.root - 4 + 12) % 12) || 12;            // scale window: root on the low E string
-  const FS = F0 - 1 > 0 ? F0 - 1 : F0;
+  const FS = song.lesson && song.lesson.fretStart != null ? song.lesson.fretStart : F0 - 1 > 0 ? F0 - 1 : F0;
+  const LS = song.lesson && song.lesson.scale;
 
   // ── title, key line
   let w;
@@ -54,7 +56,8 @@ export function build(song, panels) {
     const cap = Math.min(40, 780 / Math.max(1, textWidth(ttl, 1)));
     text(w, ttl, 100, 92, cap, 'w', .03);
     const k2 = wr('title', .25);
-    text(k2, `Key of ${spell(key.root, ![2, 4, 9, 11].includes(key.root))}${key.minor ? 'm' : ''}   ${song.tempo} BPM   ${song.meter}`, 102, 136, 24, 'w', .022);
+    const kl = `Key of ${spell(key.root, ![2, 4, 9, 11].includes(key.root))}${key.minor ? 'm' : ''}   ${song.tempo} BPM   ${song.meter}` + (song.subtitle ? '   ' + song.subtitle : '');
+    text(k2, kl, 102, 136, Math.min(24, 780 / Math.max(1, textWidth(kl, 1))), 'w', .02);
   }
   if ((w = wr('hline', .1))) line(w, [90, 216], [1760, 216], 3.6, 'w', .16, null, 2.5);
   if ((w = wr('vline', .1))) line(w, [905, 236], [905, 958], 3.4, 'w', .14, null, 2);
@@ -67,7 +70,7 @@ export function build(song, panels) {
     for (let j = 1; j < 6; j++) line(w, [GB.x0, GB.y0 + j * GB.sy], [GB.x0 + 5 * GB.sx, GB.y0 + j * GB.sy], 3.6, 'w', .022, null, .8);
   }
   const KB_L = { x0: 120, y0: 720, kw: 33, h: 190, oct: 3, lo: 48 }, KB_R = { x0: 1010, y0: 850, kw: 50, h: 100, oct: 2, lo: 48 };
-  if ((w = wr('piano', .2))) { text(w, 'piano', 120, 690, 28, 'w', .025); keyboard(w, KB_L, .8); }
+  if ((w = wr('piano', .2))) { text(w, 'piano', 120, 690, 28, 'w', .025); keyboard(w, KB_L, .8); if (song.lesson) text(w, 'yellow: lesson line', 560, 952, 20, 'y', .02); }
   const FB = { x0: 1040, y0: 322, fx: 112, sy: 24 };
   if ((w = wr('scale', .3))) {
     line(w, [FB.x0, FB.y0 - 4], [FB.x0, FB.y0 + 5 * FB.sy + 4], 4.5, 'w', .04, null, .6);
@@ -80,10 +83,11 @@ export function build(song, panels) {
     dot(lw, 1090, 284, 8, 'w', .03); text(lw, 'scale', 1106, 292, 22, 'w', .02);
     ring(lw, 1236, 284, 12, 'o', .04); text(lw, 'in this chord', 1256, 292, 22, 'o', .02);
   }
-  const MB = { x0: 1086, y0: 528, fx: 40, sy: 21, x1: 1686 }, BB = { x0: 1086, y0: 712, fx: 40, sy: 23, x1: 1686 };
   const mel = song.melodyLine || [], melT = song.melodyTuning || OPEN6, bassTr = song.tracks[song.bassTrack];
-  if ((w = wr('melody', .45))) { text(w, 'melody line', 950, 506, 24, 'y', .02); fretboard(w, MB, melT, 15); }
-  if ((w = wr('bass', .5))) { text(w, 'bass line', 950, 694, 24, 'y', .02); fretboard(w, BB, bassTr ? bassTr.tuning || STD4 : STD4, 15); }
+  const MNF = mel.some(n => n.fret > 15) ? 19 : 15;
+  const MB = { x0: 1086, y0: 528, fx: 600 / MNF, sy: 21, x1: 1686 }, BB = { x0: 1086, y0: 712, fx: 40, sy: 23, x1: 1686 };
+  if ((w = wr('melody', .45))) { text(w, song.lesson ? 'lesson line' : 'melody line', 950, 506, 24, 'y', .02); fretboard(w, MB, melT, MNF); }
+  if ((w = wr('bass', .5))) { text(w, 'bass line', 950, 694, 24, 'y', .02); if (song.lesson) text(w, '+ lesson line', 1104, 694, 20, 'o', .02); fretboard(w, BB, bassTr ? bassTr.tuning || STD4 : STD4, 15); }
   if ((w = wr('pianoscale', .35))) { text(w, 'piano', 950, 840, 22, 'w', .022); keyboard(w, KB_R, .8); }
 
   // ── chord events (equal neighbours merged)
@@ -104,7 +108,7 @@ export function build(song, panels) {
       const nx = wr('chord', ws + .1); text(nx, 'next:  ' + (i + 1 < ev.length ? ev[i + 1][2] : 'end'), 120, 600, 32, 'y', .022 * sp, rub);
     }
     if ((n = wr('guitar', ws))) {
-      const fr = guitarShape(ch), used = fr.filter(f => f), base = Math.max(...used) <= 5 ? 1 : Math.min(...used);
+      const fr = (song.shapes && song.shapes[ch]) || guitarShape(ch), used = fr.filter(f => f), base = !used.length || Math.max(...used) <= 5 ? 1 : Math.min(...used);
       if (base > 1) text(n, base + 'fr', 500, GB.y0 + GB.sy * .5 + 9, 24, 'w', .02 * sp, rub);
       else line(n, [GB.x0 - 3, GB.y0], [GB.x0 + 5 * GB.sx + 3, GB.y0], 11, 'w', .035 * sp, rub, .6);
       fr.forEach((f, si) => {
@@ -119,7 +123,7 @@ export function build(song, panels) {
       text(n, pv.map(m => spell(m, flat)).join('  '), 270, 690, 28, 'o', .018 * sp, rub);
       if (!live) pv.forEach(m => { const [x, y, blk] = keyXY(KB_L, m); dot(n, x, y, blk ? 9 : 10, 'o', .03 * sp, rub); });
     }
-    const tset = new Set(tones(ch).map(t => t % 12)), scl = scaleFor(ch, key);
+    const tset = new Set(tones(ch).map(t => t % 12)), scl = LS || scaleFor(ch, key);
     if ((n = wr('scale', i ? T(t0) - lead * .2 : 1.6)))
       for (let st = 0; st < 6; st++) for (let f = FS; f < FS + 6; f++) { const pc = (OPEN6[st] + f) % 12; if (scl.pcs.has(pc) && tset.has(pc)) { const [x, y] = fbXY(FB, FS, st, f); ring(n, x, y, 12, 'o', .022 * sp, rub, 3.6); } }
     if ((n = wr('pianoscale', i ? T(t0) - lead * .1 : 1.8)))
@@ -127,7 +131,7 @@ export function build(song, panels) {
   });
   // ── scale segments, changed about a beat early
   const segs = [];
-  for (const [t0, t1, ch] of ev) { const sc = scaleFor(ch, key); if (segs.length && segs[segs.length - 1][2].key === sc.key) segs[segs.length - 1][1] = t1; else segs.push([t0, t1, sc]); }
+  for (const [t0, t1, ch] of ev) { const sc = LS || scaleFor(ch, key); if (segs.length && segs[segs.length - 1][2].key === sc.key) segs[segs.length - 1][1] = t1; else segs.push([t0, t1, sc]); }
   segs.forEach(([t0, t1, sc], i) => {
     const early = (tt, d) => T(tt) - Math.min(.45, d * .3);
     const rub = i + 1 < segs.length ? early(segs[i + 1][0], t1 - t0) - .1 : null;
@@ -177,9 +181,14 @@ export function build(song, panels) {
   });
   // ── note animation: melody & bass (classic), live keys, every track (band)
   const notesOn = (id, notes, xy, r, col) => { const tf = TF[id]; if (!tf) return; const w2 = new Writer(M, 0, tf); for (const n of notes) { const q = xy(n); if (q) w2.note(q[0], q[1], r, col, T(n.time) - .01, T(Math.max(n.end, n.time + .12)) - .03); } };
-  notesOn('melody', mel, n => bbXY(MB, melT.length, n.string, Math.min(n.fret, 15)), 9, 'y');
+  notesOn('melody', mel, n => bbXY(MB, melT.length, n.string, Math.min(n.fret, MNF)), 9, 'y');
   if (bassTr) notesOn('bass', bassTr.notes, n => bbXY(BB, (bassTr.tuning || STD4).length, n.string, Math.min(n.fret, 15)), 9, 'y');
   if (live) notesOn('piano', song.tracks[song.keysTrack].notes, n => keyXY(KB_L, n.midi), 9, 'o');
+  if (song.lesson && mel.length) {     // the lesson line on every instrument: piano keys (yellow) and bass neck (orange) as well as the guitar
+    notesOn('piano', mel, n => keyXY(KB_L, n.midi), 7, 'y');
+    const bt = bassTr ? bassTr.tuning || STD4 : STD4, low = mel.map(n => ({ ...n, midi: n.midi - 12 * Math.max(0, Math.ceil((n.midi - (bt[bt.length - 1] + 15)) / 12)) }));
+    const pos = fretPositions(low, bt, 15, 5); notesOn('bass', low.map((n, i) => ({ ...n, ...pos[i] })), n => bbXY(BB, bt.length, n.string, n.fret), 7, 'o');
+  }
   for (const p of panels) if (p.track != null && TF[p.id]) trackPanel(M, TF[p.id], p, song.tracks[p.track], T);
   return M;
 }

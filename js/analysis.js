@@ -4,9 +4,10 @@
 export const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 export const QUAL = {
   '7': [0, 4, 7, 10], '9': [0, 4, 7, 10, 2], 'm7': [0, 3, 7, 10], 'm9': [0, 3, 7, 10, 2], '': [0, 4, 7], 'm': [0, 3, 7],
-  'maj7': [0, 4, 7, 11], '6': [0, 4, 7, 9], 'dim7': [0, 3, 6, 9], 'm7b5': [0, 3, 6, 10], '13': [0, 4, 7, 10, 9]
+  'maj7': [0, 4, 7, 11], '6': [0, 4, 7, 9], 'dim7': [0, 3, 6, 9], 'm7b5': [0, 3, 6, 10], '13': [0, 4, 7, 10, 9],
+  'm6': [0, 3, 7, 9], 'sus2': [0, 2, 7], 'sus4': [0, 5, 7], 'aug': [0, 4, 8], 'add9': [0, 4, 7, 2], '5': [0, 7], 'mmaj7': [0, 3, 7, 11], 'dim': [0, 3, 6]
 };
-const QPRIOR = { '7': .08, '': .06, 'm7': .06, 'm': .04, '9': -.02, 'm9': -.03, 'maj7': -.1, '6': -.14, 'dim7': -.12, 'm7b5': -.12, '13': -.16 };
+const QPRIOR = { '7': .08, '': .06, 'm7': .06, 'm': .04, '9': -.02, 'm9': -.03, 'maj7': -.1, '6': -.14, 'dim7': -.12, 'm7b5': -.12, '13': -.16, m6: -.3, sus2: -.4, sus4: -.4, aug: -.4, add9: -.4, '5': -.6, mmaj7: -.4, dim: -.3 };
 // colour tones that must be clearly present before a richer chord name is used
 const EXT = { '9': 2, 'm9': 2, '13': 9, '6': 9, 'maj7': 11 };
 
@@ -115,6 +116,7 @@ export function analyse(midi, opts = {}) {
       if (rootsDiffer && !(keep[0] && keep[1]) && !explained) b.chords = best.map((x, j) => ({ t: j ? mid : b.t0, ch: chordName(x.root, x.q) }));
     }
   }
+  if (opts.barChords) bars.forEach((b, i) => { const c = opts.barChords[i]; if (c) b.chords = c.map(x => ({ t: b.t0 + (b.t1 - b.t0) * x.frac, ch: x.ch })); });
   // key: the final chord's root (blues and most pop end on the tonic)
   const dur = {}; const body = bars.length > 2 ? bars.slice(0, -1) : bars;
   for (const b of body) b.chords.forEach((c, j) => { const p = parseChord(c.ch); const d = (b.t1 - b.t0) / b.chords.length; dur[p.root] = (dur[p.root] || 0) + d; });
@@ -122,7 +124,7 @@ export function analyse(midi, opts = {}) {
   const tonic = dur[last] >= Math.max(...Object.values(dur)) * .6 ? last : +Object.entries(dur).sort((a, b) => b[1] - a[1])[0][0];
   let mn = 0, mj = 0;
   for (const b of body) for (const c of b.chords) { const p = parseChord(c.ch); if (p.root === tonic) (p.q.startsWith('m') && !p.q.startsWith('maj') ? mn++ : mj++); }
-  const key = { root: tonic, minor: mn > mj };
+  const key = opts.key || { root: tonic, minor: mn > mj };
   // sections onto bars
   let si = -1;
   for (const b of bars) {
@@ -130,7 +132,7 @@ export function analyse(midi, opts = {}) {
     b.sec = si >= 0 ? marks[si].text : '';
   }
   // label the last single bar "End" when it follows a section and holds one chord
-  if (marks.length && bars.length > 1 && bars[bars.length - 1].sec === bars[bars.length - 2].sec) {
+  if (!opts.barChords && marks.length && bars.length > 1 && bars[bars.length - 1].sec === bars[bars.length - 2].sec) {
     const sec = bars.filter(b => b.sec === bars[bars.length - 1].sec);
     if (sec.length % 4 === 1) bars[bars.length - 1].sec = 'End';
   }

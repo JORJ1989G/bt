@@ -56,11 +56,11 @@ export class Writer {
   note(x, y, r, col, t0, te) { const [X, Y] = this.P(x, y); this.M.push(new Mark([[X, Y]], r * 2 * this.tf.s, col, t0, .03, te, 'note')); }
 }
 
-export function textWidth(txt, cap) { let x = 0; for (const c of txt.replace(/[–—]/g, '-')) x += (GLYPHS[c] || GLYPHS['?'])[0]; return x * cap / 21; }
+export function textWidth(txt, cap) { let x = 0; for (const c of txt.replace(/[–—·•]/g, '-')) x += (GLYPHS[c] || GLYPHS['?'])[0]; return x * cap / 21; }
 export function text(wr, txt, x, y, cap, col = 'w', per, te, align = 'l', w) {
   w = w || Math.max(3.6, cap < 60 ? cap * .13 : cap * .085); per = per || (cap >= 100 ? .08 : .035);
   const k = cap / 21; let cx = x - (align === 'c' ? textWidth(txt, cap) / 2 : align === 'r' ? textWidth(txt, cap) : 0);
-  for (const c of txt.replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"')) {
+  for (const c of txt.replace(/[–—·•]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"')) {
     const g = GLYPHS[c] || GLYPHS['?'];
     for (const st of g[1]) {
       let pts = st.map(([a, b]) => [cx + a * k, y + (b - 9) * k - (cx + a * k - x) * .02]);
@@ -153,9 +153,10 @@ function lumOf(hex) { const n = parseInt(hex.slice(1), 16); return (.2126 * (n >
 // ── renderer: dirty regions only, over the strokes alive at time t (sorted sweep, so long songs stay fast)
 const HAZE = 3;                     // seconds a rubbed-out mark leaves its faint haze
 export class Renderer {
-  constructor(canvas, marks, board, grain) {
-    this.c = canvas; this.g = canvas.getContext('2d'); this.board = board; this.grain = grain;
-    this.tmp = document.createElement('canvas'); this.tmp.width = W; this.tmp.height = H; this.tg = this.tmp.getContext('2d');
+  constructor(canvas, marks, board, grain, scale = 1) {
+    this.c = canvas; this.g = canvas.getContext('2d'); this.board = board; this.grain = grain; this.s = scale;
+    canvas.width = Math.round(W * scale); canvas.height = Math.round(H * scale);
+    this.tmp = document.createElement('canvas'); this.tmp.width = canvas.width; this.tmp.height = canvas.height; this.tg = this.tmp.getContext('2d');
     this.setMarks(marks);
   }
   setMarks(m) { this.M = m.slice().sort((a, b) => a.t0 - b.t0); this.alive = []; this.p = 0; this.tAlive = -1; }
@@ -182,7 +183,8 @@ export class Renderer {
   }
   region(t, x0, y0, x1, y1) {
     const g = this.g, tg = this.tg, w = x1 - x0, h = y1 - y0; if (w <= 0 || h <= 0) return;
-    g.save(); g.beginPath(); g.rect(x0, y0, w, h); g.clip(); g.drawImage(this.board, x0, y0, w, h, x0, y0, w, h);
+    const k = this.s; g.save(); g.setTransform(k, 0, 0, k, 0, 0); tg.setTransform(k, 0, 0, k, 0, 0);
+    g.beginPath(); g.rect(x0, y0, w, h); g.clip(); g.drawImage(this.board, x0, y0, w, h, x0, y0, w, h);
     g.lineCap = tg.lineCap = FAM === 'pixel' ? 'square' : 'round'; g.lineJoin = tg.lineJoin = FAM === 'pixel' ? 'miter' : 'round';
     const sel = []; for (const m of this.alive) { const b = m.bb; if (m.t0 <= t && b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0) sel.push(m); }
     g.strokeStyle = COL.w;
@@ -200,7 +202,7 @@ export class Renderer {
       tg.shadowBlur = 0; tg.globalAlpha = 1;
       if (this.grain) { tg.globalCompositeOperation = 'destination-in'; tg.drawImage(this.grain, x0, y0, w, h, x0, y0, w, h); }
       tg.globalCompositeOperation = 'source-over'; tg.restore();
-      g.drawImage(this.tmp, x0, y0, w, h, x0, y0, w, h);
+      g.drawImage(this.tmp, x0 * k, y0 * k, w * k, h * k, x0, y0, w, h);
     }
     g.restore();
   }
